@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Beach Volley 3D - Moteur Physique Modulaire</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
+    #container { width: 100vw; height: 100vh; }
+    .hud {
+      position: fixed;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: white;
+    }
+    .telemetry {
+      top: 16px;
+      right: 16px;
+      font-family: monospace;
+      font-size: 11px;
+      min-width: 200px;
+    }
+    .telemetry-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 0;
+    }
+    .controls {
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+    }
+    .scoreboard {
+      top: 16px;
+      left: 16px;
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }
+    .score-item { text-align: center; }
+    .score-label { font-size: 10px; text-transform: uppercase; opacity: 0.7; }
+    .score-value { font-size: 32px; font-weight: 900; }
+    .btn {
+      background: linear-gradient(135deg, #0ea5e9, #06b6d4);
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .start-panel {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 24px;
+      padding: 48px;
+      text-align: center;
+      max-width: 500px;
+    }
+  </style>
+</head>
+<body class="text-white">
+  <div id="container"></div>
+
+  <!-- Scoreboard -->
+  <div class="hud scoreboard">
+    <div class="score-item">
+      <div class="score-label text-sky-400">Bleue</div>
+      <div class="score-value" id="score-blue">0</div>
+    </div>
+    <div style="opacity: 0.3; font-size: 24px;">—</div>
+    <div class="score-item">
+      <div class="score-label text-rose-400">Corail</div>
+      <div class="score-value" id="score-coral">0</div>
+    </div>
+  </div>
+
+  <!-- Télémétrie physique -->
+  <div class="hud telemetry">
+    <div style="font-weight: bold; margin-bottom: 8px; color: #38bdf8;">TÉLÉMÉTRIE PHYSIQUE</div>
+    <div class="telemetry-row"><span>Vitesse :</span><span id="tele-speed">0 km/h</span></div>
+    <div class="telemetry-row"><span>Altitude :</span><span id="tele-height">0.00 m</span></div>
+    <div class="telemetry-row"><span>Spin :</span><span id="tele-spin">0.0 rad/s</span></div>
+    <div class="telemetry-row"><span>Reynolds :</span><span id="tele-re">0</span></div>
+    <div class="telemetry-row"><span>Cd :</span><span id="tele-cd">0.48</span></div>
+    <div class="telemetry-row"><span>Cl Magnus :</span><span id="tele-cl">0.00</span></div>
+    <div class="telemetry-row"><span>Gravité :</span><span id="tele-grav">Nominale</span></div>
+    <div class="telemetry-row"><span>Trajectoire :</span><span id="tele-path">0.0 m</span></div>
+  </div>
+
+  <!-- Contrôles -->
+  <div class="hud controls">
+    <strong>Espace</strong> : Servir / Sauter •
+    <strong>Clic G</strong> : Frapper •
+    <strong>Clic D</strong> : Service flottant
+  </div>
+
+  <!-- Écran de démarrage -->
+  <div id="start-overlay">
+    <div class="start-panel">
+      <div style="display: inline-block; padding: 4px 12px; background: rgba(56, 189, 248, 0.2); border-radius: 999px; font-size: 11px; font-weight: bold; color: #38bdf8; margin-bottom: 16px;">
+        MOTEUR PHYSIQUE MODULAIRE • 240 Hz
+      </div>
+      <h1 style="font-size: 36px; font-weight: 900; margin-bottom: 8px;">
+        BEACH-VOLLEY <span style="color: #fbbf24;">3D</span>
+      </h1>
+      <p style="color: #94a3b8; font-size: 14px; margin-bottom: 24px;">
+        Physique réaliste : traînée, effet Magnus, service flottant, crise de Reynolds
+      </p>
+      <div style="background: rgba(0,0,0,0.3); border-radius: 16px; padding: 16px; margin-bottom: 24px; text-align: left; font-size: 12px;">
+        <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+          <span style="background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 4px; font-family: monospace; color: #38bdf8;">Espace</span>
+          <span>Servir / Sauter</span>
+        </div>
+        <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+          <span style="background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 4px; font-family: monospace; color: #fbbf24;">Clic G</span>
+          <span>Frapper le ballon</span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <span style="background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 4px; font-family: monospace; color: #fb7185;">Clic D</span>
+          <span>Service flottant</span>
+        </div>
+      </div>
+      <button class="btn" id="btn-start">JOUER 🏐</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { Ball } from './js/entities/ball.js';
+    import { Vector3 } from './js/utils/math-utils.js';
+    import { PhysicsConfig } from './js/config/physics-config.js';
+
+    // ===== Configuration Three.js =====
+    const container = document.getElementById('container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0c4a6e);
+    scene.fog = new THREE.Fog(0x0c4a6e, 20, 50);
+
+    const camera = new THREE.PerspectiveCamera(
+      60, window.innerWidth / window.innerHeight, 0.1, 1000
+    );
+    camera.position.set(-5, 6, 0);
+    camera.lookAt(8, 1, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // ===== Lumières =====
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
+    sunLight.position.set(10, 20, 5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.left = -15;
+    sunLight.shadow.camera.right = 15;
+    sunLight.shadow.camera.top = 15;
+    sunLight.shadow.camera.bottom = -15;
+    scene.add(sunLight);
+
+    // ===== Terrain (sable) =====
+    const sandGeometry = new THREE.PlaneGeometry(30, 16, 60, 32);
+    const sandMaterial = new THREE.MeshStandardMaterial({
+      color: 0xf4d03f,
+      roughness: 0.9,
+      metalness: 0.1,
+    });
+    const sand = new THREE.Mesh(sandGeometry, sandMaterial);
+    sand.rotation.x = -Math.PI / 2;
+    sand.position.set(8, 0, 0);
+    sand.receiveShadow = true;
+    scene.add(sand);
+
+    // ===== Filet =====
+    const netGroup = new THREE.Group();
+    const netMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+    });
+
+    // Mailles du filet
+    const meshGeometry = new THREE.PlaneGeometry(0.05, 1.0);
+    for (let z = -4; z <= 4; z += 0.1) {
+      for (let y = 1.43; y <= 2.43; y += 0.1) {
+        const mesh = new THREE.Mesh(meshGeometry, netMaterial);
+        mesh.position.set(8, y, z);
+        mesh.rotation.y = Math.PI / 2;
+        netGroup.add(mesh);
+      }
+    }
+
+    // Bande supérieure
+    const tapeGeometry = new THREE.BoxGeometry(0.02, 0.08, 8.5);
+    const tapeMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const tape = new THREE.Mesh(tapeGeometry, tapeMaterial);
+    tape.position.set(8, 2.43, 0);
+    netGroup.add(tape);
+
+    // Poteaux
+    const poleGeometry = new THREE.CylinderGeometry(0.05, 0.05, 2.55, 8);
+    const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
+    const poleLeft = new THREE.Mesh(poleGeometry, poleMaterial);
+    poleLeft.position.set(8, 1.275, -4.25);
+    netGroup.add(poleLeft);
+    const poleRight = new THREE.Mesh(poleGeometry, poleMaterial);
+    poleRight.position.set(8, 1.275, 4.25);
+    netGroup.add(poleRight);
+
+    scene.add(netGroup);
+
+    // ===== Lignes du terrain =====
+    const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+    const courtLines = [
+      // Lignes de fond
+      [[0, 0.01, -4], [0, 0.01, 4]],
+      [[16, 0.01, -4], [16, 0.01, 4]],
+      // Lignes latérales
+      [[0, 0.01, -4], [16, 0.01, -4]],
+      [[0, 0.01, 4], [16, 0.01, 4]],
+      // Ligne centrale (sous le filet)
+      [[8, 0.01, -4], [8, 0.01, 4]],
+    ];
+    courtLines.forEach(line => {
+      const geometry = new THREE.BufferGeometry().setFromPoints(
+        line.map(p => new THREE.Vector3(...p))
+      );
+      const l = new THREE.Line(geometry, lineMaterial);
+      scene.add(l);
+    });
+
+    // ===== Ballon =====
+    const ballGeometry = new THREE.SphereGeometry(
+      PhysicsConfig.BALL.radius, 32, 32
+    );
+    const ballMaterial = new THREE.MeshStandardMaterial({
+      color: 0xffd700,
+      roughness: 0.4,
+      metalness: 0.1,
+      emissive: 0x332200,
+    });
+    const ballMesh = new THREE.Mesh(ballGeometry, ballMaterial);
+    ballMesh.castShadow = true;
+    scene.add(ballMesh);
+
+    // Traînée du ballon (trajectory preview)
+    const trailGeometry = new THREE.BufferGeometry();
+    const trailPositions = new Float32Array(64 * 3);
+    trailGeometry.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    const trailMaterial = new THREE.LineBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.5,
+    });
+    const trailLine = new THREE.Line(trailGeometry, trailMaterial);
+    scene.add(trailLine);
+
+    // ===== Entité ballon physique =====
+    const ball = new Ball();
+    ball.reset(new Vector3(2.0, 1.5, 0));
+
+    // ===== État du jeu =====
+    const gameState = {
+      started: false,
+      score: [0, 0],
+      phase: 'serve', // 'serve' | 'rally' | 'point'
+      servingTeam: 0,
+    };
+
+    // ===== Contrôles =====
+    const keys = {};
+    let pendingServe = false;
+    let pendingFloatServe = false;
+    let pendingHit = false;
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!gameState.started) return;
+        if (gameState.phase === 'serve') {
+          pendingServe = true;
+        }
+      }
+      if (e.code === 'KeyF' || e.code === 'KeyJ') pendingHit = true;
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      if (!gameState.started) return;
+      if (e.button === 0) {
+        if (gameState.phase === 'serve') pendingServe = true;
+        else pendingHit = true;
+      }
+      if (e.button === 2 && gameState.phase === 'serve') {
+        pendingFloatServe = true;
+      }
+    });
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ===== Bouton démarrage =====
+    document.getElementById('btn-start').addEventListener('click', () => {
+      document.getElementById('start-overlay').style.display = 'none';
+      gameState.started = true;
+      setupServe();
+    });
+
+    // ===== Fonctions de jeu =====
+    function setupServe() {
+      gameState.phase = 'serve';
+      ball.reset(new Vector3(2.0, 1.5, 0));
+      updateScoreboard();
+    }
+
+    function launchServe(isFloat) {
+      gameState.phase = 'rally';
+
+      const targetX = 11.5 + Math.random() * 3;
+      const targetZ = (Math.random() - 0.5) * 5;
+      const flightTime = isFloat ? 1.1 : 0.9;
+
+      // Calcul balistique simple pour atteindre la cible
+      const start = ball.position;
+      const g = PhysicsConfig.GRAVITY.default;
+      const vx = (targetX - start.x) / flightTime;
+      const vz = (targetZ - start.z) / flightTime;
+      const vy = (0.1 - start.y + 0.5 * g * flightTime * flightTime) / flightTime;
+
+      const velocity = new Vector3(vx, vy + (isFloat ? 0.5 : 1.0), vz);
+      const angularVel = isFloat
+        ? new Vector3(0.2, 0.3, -0.3) // Spin quasi nul = float serve
+        : new Vector3(0, 0, -42);      // Fort topspin
+
+      ball.position.y = 2.65;
+      ball.launch(velocity, angularVel);
+    }
+
+    function updateScoreboard() {
+      document.getElementById('score-blue').textContent = gameState.score[0];
+      document.getElementById('score-coral').textContent = gameState.score[1];
+    }
+
+    function awardPoint(winner, reason) {
+      gameState.score[winner]++;
+      gameState.phase = 'point';
+      gameState.servingTeam = winner;
+      updateScoreboard();
+
+      setTimeout(() => {
+        if (gameState.score[winner] >= 11) {
+          alert(`Victoire équipe ${winner === 0 ? 'Bleue' : 'Corail'} !`);
+          gameState.score = [0, 0];
+          updateScoreboard();
+        }
+        setupServe();
+      }, 1500);
+    }
+
+    // ===== Boucle principale =====
+    const FIXED_DT = PhysicsConfig.SIMULATION.fixedDt;
+    let accumulator = 0;
+    let lastTime = performance.now();
+    let simTime = 0;
+
+    function animate(currentTime) {
+      requestAnimationFrame(animate);
+
+      const frameDt = Math.min(0.08, (currentTime - lastTime) / 1000);
+      lastTime = currentTime;
+
+      if (gameState.started) {
+        accumulator += frameDt;
+        let substeps = 0;
+
+        while (accumulator >= FIXED_DT && substeps < 8) {
+          simTime += FIXED_DT;
+
+          // Gestion du service
+          if (gameState.phase === 'serve') {
+            if (pendingServe || pendingFloatServe) {
+              launchServe(pendingFloatServe);
+              pendingServe = false;
+              pendingFloatServe = false;
+            }
+          } else if (gameState.phase === 'rally') {
+            // Step physique du ballon
+            const result = ball.step(FIXED_DT, simTime, {
+              sandHeight: 0,
+              sandMoisture: 0.1,
+            });
+
+            // Traitement des événements
+            result.events.forEach(event => {
+              if (event.type === 'ground_collision') {
+                const data = event.data;
+                if (data.inBounds) {
+                  const winner = data.scoringTeam;
+                  awardPoint(winner, 'Dans le terrain');
+                } else {
+                  awardPoint(1 - gameState.servingTeam, 'Hors limites');
+                }
+              }
+              if (event.type === 'net_collision') {
+                console.log('Collision filet:', event.data.type);
+              }
+            });
+
+            // Hit du joueur (simplifié)
+            if (pendingHit) {
+              const distToBall = Math.hypot(
+                ball.position.x - 2.0,
+                ball.position.z - 0
+              );
+              if (distToBall < 1.5 && ball.position.y < 2.5) {
+                // Frappe vers le camp adverse
+                const targetX = 12 + Math.random() * 3;
+                const targetZ = (Math.random() - 0.5) * 4;
+                const vx = (targetX - ball.position.x) * 1.5;
+                const vz = (targetZ - ball.position.z) * 1.5;
+                ball.velocity.set(vx, 3.0, vz);
+                ball.angularVelocity.set(0, 0, -30);
+              }
+              pendingHit = false;
+            }
+          }
+
+          accumulator -= FIXED_DT;
+          substeps++;
+        }
+
+        if (accumulator >= FIXED_DT) {
+          accumulator = accumulator % FIXED_DT;
+        }
+      }
+
+      // Interpolation pour le rendu
+      const alpha = accumulator / FIXED_DT;
+      const interpolated = ball.getInterpolatedState(alpha);
+      ballMesh.position.set(
+        interpolated.position.x,
+        interpolated.position.y,
+        interpolated.position.z
+      );
+      ballMesh.quaternion.set(
+        interpolated.orientation.x,
+        interpolated.orientation.y,
+        interpolated.orientation.z,
+        interpolated.orientation.w
+      );
+
+      // Mise à jour de la trajectory prédite
+      if (gameState.phase === 'rally' && ball.isInPlay) {
+        const predicted = ball.predictTrajectory(2.0, 64);
+        const positions = trailGeometry.attributes.position.array;
+        predicted.forEach((p, i) => {
+          if (i < 64) {
+            positions[i * 3] = p.x;
+            positions[i * 3 + 1] = p.y;
+            positions[i * 3 + 2] = p.z;
+          }
+        });
+        trailGeometry.attributes.position.needsUpdate = true;
+        trailLine.visible = true;
+      } else {
+        trailLine.visible = false;
+      }
+
+      // Mise à jour de la télémétrie
+      if (gameState.started && Math.random() < 0.1) {
+        const tele = ball.getTelemetry();
+        document.getElementById('tele-speed').textContent = `${tele.speedKmh.toFixed(0)} km/h`;
+        document.getElementById('tele-height').textContent = `${tele.position.y.toFixed(2)} m`;
+        document.getElementById('tele-spin').textContent = `${tele.angularVelocity.toFixed(1)} rad/s`;
+        document.getElementById('tele-re').textContent = (tele.reynolds / 1e5).toFixed(2) + 'e5';
+        document.getElementById('tele-cd').textContent = tele.dragCoeff.toFixed(2);
+        document.getElementById('tele-cl').textContent = tele.magnusCoeff.toFixed(2);
+        document.getElementById('tele-grav').textContent = tele.gravityMode;
+        document.getElementById('tele-path').textContent = `${tele.airPath.toFixed(1)} m`;
+      }
+
+      // Caméra suit le ballon légèrement
+      const camTargetX = -5 + Math.max(0, Math.min(3, (ball.position.x - 4) * 0.15));
+      camera.position.x += (camTargetX - camera.position.x) * 0.05;
+      camera.position.z = ball.position.z * 0.2;
+      camera.lookAt(8, 1.5, ball.position.z * 0.1);
+
+      renderer.render(scene, camera);
+    }
+
+    // ===== Gestion du resize =====
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Démarrage
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
